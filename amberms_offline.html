@@ -69,6 +69,7 @@ aside{display:grid;gap:12px}
 details.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 14px}
 details.box>summary{cursor:pointer;list-style:none;padding:12px 0;font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:16px;display:flex;justify-content:space-between;align-items:center;min-height:44px}
 details.box>summary::after{content:"+";color:var(--mut);font-size:20px}
+details.box>summary .opt{font-weight:400;font-style:normal;color:var(--mut);font-size:13px;white-space:nowrap}
 details.box[open]>summary::after{content:"–"}
 details.box>div{padding:0 0 14px;display:grid;gap:10px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
@@ -95,7 +96,7 @@ label.chk input{width:18px;height:18px;accent-color:var(--acc)}
 </style>
 <main>
 <aside>
-  <details class="box" open><summary>0 · Protein sequence</summary><div>
+  <details class="box" open><summary><span>0 · Protein sequence <i class="opt">(optional)</i></span></summary><div>
     <label><span>Sequence (one-letter code; mark each ncAA site with <b>X</b>)</span><textarea id="seq" spellcheck="false" placeholder="MGSSHHHHHHSSGENLYFQGS…"></textarea></label>
     <div id="seqRuler" hidden><div class="srHead"><span id="srInfo">Numbered sequence</span><span><button class="btn" id="srWide" type="button">Expand</button><label class="chk" style="margin:0 0 0 8px"><input type="checkbox" id="srOn" checked> Show</label></span></div><pre id="srBody" aria-label="Numbered sequence"></pre></div>
     <dialog id="srDlg"><div class="srHead"><span id="srDlgInfo"></span><button class="btn" id="srClose" type="button">Close</button></div><pre id="srDlgBody" aria-label="Numbered sequence"></pre></dialog>
@@ -475,7 +476,7 @@ tbody tr{cursor:pointer}
 </footer>
 
 <script>
-const APP_VERSION = 'v1.27.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
+const APP_VERSION = 'v1.27.1', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
 document.getElementById('appVer').textContent = `Version ${APP_VERSION} (${APP_DATE})`;
 </script>
 <script id="coreScript">
