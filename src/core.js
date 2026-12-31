@@ -62,8 +62,11 @@ function slideMin(y, w) {
   return out;
 }
 function slideMax(y, w) {
-  const neg = y.map(v => -v);
-  return slideMin(neg, w).map(v => -v);
+  const neg = new Float64Array(y.length);
+  for (let i = 0; i < y.length; i++) neg[i] = -y[i];
+  const out = slideMin(neg, w);
+  for (let i = 0; i < out.length; i++) out[i] = -out[i];
+  return out;
 }
 
 // Crop, resample to uniform grid, smooth, baseline, normalise
@@ -184,7 +187,7 @@ function createEngine(x, y, p) {
       if (p.thresh > 0) { const ti = Math.round((cTop - x0) / dx); if (ti < 0 || ti >= N || y[ti] < p.thresh * ymax) continue; }
       const span = iso ? (pw.length - 1) * dIdx : 0;
       let a = Math.max(0, Math.ceil((c - R - x0) / dx)), b = Math.min(N - 1, Math.floor((c + span * dx + R - x0) / dx));
-      if (b < a) { a = b = Math.round(cIdx); }
+      if (b < a) { a = b = Math.min(N - 1, Math.max(0, Math.round(cIdx))); }
       let s = 0;
       for (let k = a; k <= b; k++) {
         if (!iso) { s += lut[Math.min(lut.length - 1, Math.round(Math.abs(k - cIdx) * sc))]; continue; }
@@ -236,8 +239,8 @@ function createEngine(x, y, p) {
       }
       return;
     }
-    for (let e = 0; e < M; e++) {
-      const f = F[e]; if (!(f > 0)) continue;
+    for (let a = 0; a < AL.length; a++) {
+      const e = AL[a], f = F[e]; if (!(f > 0)) continue;
       const c = ci[e];
       for (let k = lo[e], b = hi[e]; k <= b; k++) yhat[k] += f * lut[Math.min(lut.length - 1, Math.round(Math.abs(k - c) * sc))];
     }
@@ -279,7 +282,7 @@ function createEngine(x, y, p) {
     for (let k = 0; k < N; k++) mean += y[k]; mean /= N;
     for (let k = 0; k < N; k++) { ss += (y[k] - yhat[k]) ** 2; st += (y[k] - mean) ** 2; }
     const mass = new Float64Array(B); for (let j = 0; j < B; j++) mass[j] = p.massMin + j * p.massStep;
-    return { mass, S, yhat: Float64Array.from(yhat), F: Float64Array.from(F), Z, B, r2: 1 - ss / st, iter };
+    return { mass, S, yhat: Float64Array.from(yhat), F: Float64Array.from(F), Z, B, r2: 1 - ss / (st || 1), iter };
   }
   return { step, result, work, B, Z, get iter() { return iter; } };
 }

@@ -46,7 +46,7 @@ function fitMono(q, raw, R, formula, analyzer, charges) {
   const zlist = charges.slice().sort((a, b) => b.v - a.v).slice(0, 14);
   for (const c of zlist) {
     const z = c.z, mzc = (q.avg + z * PROTON) / z, fw = fwhmAt(mzc, R, analyzer), spacing = 1.00235 / z;
-    if (!(fw < 0.6 * spacing)) { per.push({ z, resolved: false, fw, spacing }); continue; }
+    if (!(fw > 0 && fw < 0.6 * spacing)) { per.push({ z, resolved: false, fw, spacing }); continue; }
     const sig = fw / 2.354820045, lo = (m0 + d0 - 3.5 + z * PROTON) / z, hi = (pat[pat.length - 1].m + d0 + 3.5 + z * PROTON) / z;
     const i0 = lbArr(raw.mz, lo), i1 = lbArr(raw.mz, hi);
     if (i1 - i0 < 10) { per.push({ z, resolved: true, ok: false, why: 'too few points' }); continue; }
@@ -117,7 +117,7 @@ function fitGaussians(x, y, init, opts = {}) {
   // formal standard errors
   const J = jac(P), JTJ = Array.from({ length: np }, (_, a) => Array.from({ length: np }, (_, b) => { let s2 = 0; for (let i = 0; i < n; i++) s2 += J[a][i] * J[b][i]; return s2; }));
   const s2 = S0 / Math.max(1, n - np), se = new Array(np).fill(NaN);
-  for (let a = 0; a < np; a++) { const e = new Array(np).fill(0); e[a] = 1; const c = solve(JTJ, e); if (c) se[a] = Math.sqrt(Math.max(0, c[a] * s2)); }
+  for (let a = 0; n > np && a < np; a++) { const e = new Array(np).fill(0); e[a] = 1; const c = solve(JTJ, e); if (c) se[a] = Math.sqrt(Math.max(0, c[a] * s2)); }
   let mean = 0; for (const v of y) mean += v; mean /= n; let st = 0; for (const v of y) st += (v - mean) ** 2;
   const comps = []; for (let k = 0; k < K; k++) { const a = Ai(k), sg = sig(P, k); comps.push({ mu: P[a + 1], muSE: se[a + 1], A: P[a], sigma: sg, fwhm: 2.35482 * sg, area: P[a] * sg * Math.sqrt(2 * Math.PI) }); }
   const tot = comps.reduce((a, c) => a + c.area, 0); for (const c of comps) c.pct = tot > 0 ? c.area / tot * 100 : 0;
@@ -140,7 +140,14 @@ function calibrateLinear(mz, y, refs, tolPpm) {
   if (!pts.length) return { n: 0, pts };
   let a, b;
   if (pts.length === 1) { b = 1; a = pts[0].ref - pts[0].obs; }
-  else { const N = pts.length, sx = pts.reduce((s, p) => s + p.obs, 0), sy = pts.reduce((s, p) => s + p.ref, 0), sxx = pts.reduce((s, p) => s + p.obs * p.obs, 0), sxy = pts.reduce((s, p) => s + p.obs * p.ref, 0); b = (N * sxy - sx * sy) / (N * sxx - sx * sx); a = (sy - b * sx) / N; }
+  else {
+    const N = pts.length, sx = pts.reduce((s, p) => s + p.obs, 0), sy = pts.reduce((s, p) => s + p.ref, 0), sxx = pts.reduce((s, p) => s + p.obs * p.obs, 0), sxy = pts.reduce((s, p) => s + p.obs * p.ref, 0);
+    const den = N * sxx - sx * sx;
+    // two reference values can match the same peak, leaving every obs identical and the slope
+    // undefined: fall back to a pure offset rather than applying a NaN calibration to the spectrum
+    if (Math.abs(den) < 1e-12 * Math.max(1, Math.abs(N * sxx))) { b = 1; a = (sy - sx) / N; }
+    else { b = (N * sxy - sx * sy) / den; a = (sy - b * sx) / N; }
+  }
   for (const p of pts) { p.before = (p.obs - p.ref) / p.ref * 1e6; p.after = (a + b * p.obs - p.ref) / p.ref * 1e6; }
   const rsd = pts.length > 2 ? Math.sqrt(pts.reduce((s, p) => s + p.after ** 2, 0) / (pts.length - 2)) : NaN;
   return { n: pts.length, a, b, rsd, pts };
