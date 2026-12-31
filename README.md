@@ -5,10 +5,10 @@
 Sequence-to-mass calculation and intact protein MS analysis in one browser page, with automatic peak annotation.
 Everything runs client-side; data never leave the browser.
 
-**Live:** https://elwy-abdelkader.github.io/promass_ipma/
+**Live:** https://elwy-abdelkader.github.io/amberms/
 
 
-**[User guide](https://elwy-abdelkader.github.io/promass_ipma/docs/guide.html)** — how to use the tool, step by step, with screenshots.
+**[User guide](https://elwy-abdelkader.github.io/amberms/docs/guide.html)** — how to use the tool, step by step, with screenshots.
 
 ## Workflow
 1. **Sequence** — paste the construct; mark non-canonical amino acid (ncAA) sites with `X` and pick the ncAA for each (72 built in, plus custom). Reports length, pI, ε280, elemental formula, and expected average and monoisotopic masses (computed from elemental formulas; ncAA formulas derived from their SMILES).
@@ -59,7 +59,7 @@ Save the sequence, the ncAA at each site, the chromophore and every expected-spe
 
 ## Algorithm
 
-Charge-smoothed Richardson–Lucy iteration on a charge × mass grid ([Richardson 1972](https://doi.org/10.1364/JOSA.62.000055), [Lucy 1974](https://doi.org/10.1086/111605)), with smoothing along the charge axis following UniDec ([Marty et al. 2015](https://doi.org/10.1021/acs.analchem.5b00140)) to suppress harmonic solutions. Isotope distributions use the averagine model ([Senko et al. 1995](https://doi.org/10.1016/1044-0305%2895%2900017-8)); assignment p-values adapt target–decoy estimation ([Elias & Gygi 2007](https://doi.org/10.1038/nmeth1019)) with Benjamini–Hochberg q-values ([Benjamini & Hochberg 1995](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)). The user guide's [algorithm section](https://elwy-abdelkader.github.io/promass_ipma/docs/guide.html#method) has the full list and what each is used for.
+Charge-smoothed Richardson–Lucy iteration on a charge × mass grid ([Richardson 1972](https://doi.org/10.1364/JOSA.62.000055), [Lucy 1974](https://doi.org/10.1086/111605)), with smoothing along the charge axis following UniDec ([Marty et al. 2015](https://doi.org/10.1021/acs.analchem.5b00140)) to suppress harmonic solutions. Isotope distributions use the averagine model ([Senko et al. 1995](https://doi.org/10.1016/1044-0305%2895%2900017-8)); assignment p-values adapt target–decoy estimation ([Elias & Gygi 2007](https://doi.org/10.1038/nmeth1019)) with Benjamini–Hochberg q-values ([Benjamini & Hochberg 1995](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)). The user guide's [algorithm section](https://elwy-abdelkader.github.io/amberms/docs/guide.html#method) has the full list and what each is used for.
 
 ## Figure axes
 
