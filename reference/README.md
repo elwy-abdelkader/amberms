@@ -71,4 +71,4 @@ In `ground_truth.json`. In short: every species within 0.3 Da and 2 percentage p
 observable abundance, every assignment correct, each of the four metrics within 3 points of
 `expected_metrics_from_observable_abundances`, and unassigned area below 5 %.
 
-ProMass IPMA v1.13.0 passes with every mass within 0.13 Da and every abundance within 0.19 points.
+AmberMS (then ProMass IPMA) v1.13.0 passes with every mass within 0.13 Da and every abundance within 0.19 points.

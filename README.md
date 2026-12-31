@@ -1,4 +1,6 @@
-# ProMass + IPMA
+# AmberMS
+
+**Mass spectrometry analysis for genetic code expansion.**
 
 Sequence-to-mass calculation and intact protein MS analysis in one browser page, with automatic peak annotation.
 Everything runs client-side; data never leave the browser.
@@ -39,7 +41,7 @@ Where the charge states show baseline-separated isotope peaks, the mass scale ca
 
 ## Offline use, and no third-party requests
 
-The page loads its fonts and its structure drawer from this repository, not from a CDN, so opening it makes no request to any third party. `promass_ipma_offline.html` is a single self-contained file with every asset inlined: download it once and it runs with no network at all — useful next to an instrument that is off the network, and as something to archive alongside a paper. Both builds are produced by `src/build.py`; the offline one was verified with all network access blocked.
+The page loads its fonts and its structure drawer from this repository, not from a CDN, so opening it makes no request to any third party. `amberms_offline.html` is a single self-contained file with every asset inlined: download it once and it runs with no network at all — useful next to an instrument that is off the network, and as something to archive alongside a paper. Both builds are produced by `src/build.py`; the offline one was verified with all network access blocked.
 
 ## Numbered sequence
 
