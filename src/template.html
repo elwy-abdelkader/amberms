@@ -446,7 +446,7 @@ tbody tr{cursor:pointer}
 
   <section class="panel" id="batchPanel" hidden>
     <div class="ph"><h2>Batch results</h2><div class="tools"><button class="btn" id="batchCsv">Summary CSV</button><button class="btn" id="batchZip">All results (ZIP)</button></div></div>
-    <p class="hint" id="batchHint">Click a row to open that file in the main view.</p>
+    <p class="hint" id="batchHint">Click a row to open that file in the main view: the run file is read again and the same scans averaged, so only the results of each file are held in memory while a batch runs.</p>
     <div class="scroll"><table><thead><tr><th>File</th><th>RT (min)</th><th>Scans</th><th>Main mass (Da)</th><th>± SD</th><th>Mono (Da)</th><th>Δ expected</th><th>Top assignment</th><th>Composition</th><th>R²</th><th>Peaks</th></tr></thead><tbody id="batchBody"></tbody></table></div>
   </section>
 
@@ -465,7 +465,7 @@ tbody tr{cursor:pointer}
 </footer>
 
 <script>
-const APP_VERSION = 'v1.24.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
+const APP_VERSION = 'v1.25.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
 document.getElementById('appVer').textContent = `Version ${APP_VERSION} (${APP_DATE})`;
 </script>
 <script id="coreScript">
@@ -2439,13 +2439,14 @@ $('batchRun').addEventListener('click', async () => {
       const an = analysePeaks(out.res, out.pre, p, sp, ui);
       let mx = 0; for (const v of out.res.S) if (v > mx) mx = v;
       const main = an.peaks.reduce((a, q) => !a || q.height > a.height ? q : a, null);
-      Object.assign(row, { status: 'done', rt: win, nScans: scans.length, scanRange: [scans[0].scan, scans[scans.length - 1].scan], sp: { mz: sp.mz, y: Float32Array.from(sp.y) }, smooth: pr.smooth, fwhm: pr.fwhm, p, mass: out.res.mass, S100: out.res.S.map(v => v / (mx || 1) * 100), r2: out.res.r2, peaks: an.peaks, main, comp: composition(an.peaks, { tentative: $('compTent').checked }), species: ui.species });
+      Object.assign(row, { status: 'done', fi, rt: win, nScans: scans.length, scanRange: [scans[0].scan, scans[scans.length - 1].scan], smooth: pr.smooth, fwhm: pr.fwhm, p, mg: { m0: out.res.mass[0], step: out.res.mass[1] - out.res.mass[0], n: out.res.mass.length }, S100: Float32Array.from(out.res.S, v => v / (mx || 1) * 100), r2: out.res.r2, peaks: an.peaks, main, comp: composition(an.peaks, { tentative: $('compTent').checked }), species: ui.species });
     } catch (err) { row.status = 'error'; row.error = err.message || String(err); }
     renderBatch();
   }
   batch.running = false; $('batchRun').disabled = false; $('batchStop').disabled = true; $('prog').style.width = '0%';
   setStatus(`Batch ${batch.stop ? 'stopped' : 'finished'}: ${batch.rows.filter(r => r.status === 'done').length} of ${batch.files.length} files analysed.`);
 });
+function massGrid(g) { const a = new Float64Array(g.n); for (let j = 0; j < g.n; j++) a[j] = g.m0 + j * g.step; return a; }
 function compSummary(row) { const g = (row.comp || []).find(x => x.title === 'ncAA site') || (row.comp || []).find(x => x.title === 'Modification'); return g ? g.rows.map(r => `${r.label} ${r.pct.toFixed(0)}%`).join(', ') : ''; }
 function renderBatch() {
   $('batchBody').innerHTML = batch.rows.map((r, i) => {
@@ -2456,9 +2457,19 @@ function renderBatch() {
 }
 $('batchBody').addEventListener('click', async e => {
   const tr = e.target.closest('tr[data-b]'); if (!tr) return; const r = batch.rows[+tr.dataset.b]; if (!r || r.status !== 'done') return;
-  rawState.raw = null; rawState.file = null; $('ticPanel').hidden = true;
-  $('smooth').value = r.smooth; loadData({ mz: r.sp.mz, y: Float64Array.from(r.sp.y) }, `${r.file} · scans ${r.scanRange[0]}–${r.scanRange[1]} · RT ${r.rt[0].toFixed(2)}–${r.rt[1].toFixed(2)} min (${r.nScans} averaged)`);
-  $('fwhm').value = +r.fwhm.toPrecision(3);
+  const f = batch.files[r.fi];
+  if (!f) return setStatus('That run file is no longer in the selection. Choose the files again to reopen it.', true);
+  setStatus(`Re-reading ${r.file}…`); await tick();
+  try {
+    const raw = await openRun(f, null, { centroidR: +$('centroidR').value || 30000 });
+    const prm = await raw.allParams(), ms1 = ms1Of(raw, prm);
+    const scans = ms1.filter(e => e.scan >= r.scanRange[0] && e.scan <= r.scanRange[1]);
+    if (!scans.length) throw new Error('the scans analysed in the batch are not in this file any more');
+    const sp = await avgCal(raw, scans.map(e => e.scan));
+    rawState.raw = null; rawState.file = null; $('ticPanel').hidden = true;
+    $('smooth').value = r.smooth; loadData({ mz: sp.mz, y: Float64Array.from(sp.y) }, `${r.file} · scans ${r.scanRange[0]}–${r.scanRange[1]} · RT ${r.rt[0].toFixed(2)}–${r.rt[1].toFixed(2)} min (${r.nScans} averaged)`);
+    $('fwhm').value = +r.fwhm.toPrecision(3);
+  } catch (err) { return setStatus(`Could not reopen ${r.file}: ${err.message || err}`, true); }
   window.scrollTo({ top: 0, behavior: 'smooth' }); await runDeconv();
 });
 function batchSummaryRows() {
@@ -2480,11 +2491,12 @@ $('batchZip').addEventListener('click', async () => {
   for (const r of done) {
     const stem = r.file.replace(/\.(raw|mzml|mzxml)(\.gz)?$/i, '').replace(/[^A-Za-z0-9 _.-]+/g, '_');
     files.push({ name: `${stem}/peaks.csv`, data: csv(peaksRows(r.peaks, r.species && r.species[0] ? r.species[0].mass : +$('theo').value)) });
-    const mrows = [['mass_Da', 'intensity_pct']]; for (let j = 0; j < r.mass.length; j++) mrows.push([r.mass[j].toFixed(3), r.S100[j].toFixed(5)]);
+    const rmass = massGrid(r.mg);
+    const mrows = [['mass_Da', 'intensity_pct']]; for (let j = 0; j < rmass.length; j++) mrows.push([rmass[j].toFixed(3), r.S100[j].toFixed(5)]);
     files.push({ name: `${stem}/mass_spectrum.csv`, data: csv(mrows) });
     const labels = r.peaks.map(q => ({ x: q.apex, y: q.height, t: ($('figLabel').value === 'apex' ? q.apex : q.avg).toFixed(2), sub: $('modAnnot').checked && q.mod && !q.mod.isRef && q.mod.matches.length ? shortMod(q.mod) : '' }));
     const lo = Math.min(...r.peaks.map(q => q.lo)), hi = Math.max(...r.peaks.map(q => q.hi)), pad = Math.max(50, (hi - lo) * 0.25);
-    tp.set({ series: [{ x: r.mass, y: r.S100, c: 'ink', w: 1.3 }], labels, regions: [], xmin: r.mass[0], xmax: r.mass[r.mass.length - 1], xlabel: 'Mass (Da)', jx: 'Mass/Da', ylabel: 'Relative intensity (%)', xname: 'Mass', xdec: 1 });
+    tp.set({ series: [{ x: rmass, y: r.S100, c: 'ink', w: 1.3 }], labels, regions: [], xmin: rmass[0], xmax: rmass[rmass.length - 1], xlabel: 'Mass (Da)', jx: 'Mass/Da', ylabel: 'Relative intensity (%)', xname: 'Mass', xdec: 1 });
     if (r.peaks.length) tp.setRange(lo - pad, hi + pad);
     const svg = tp.exportSVG(1000, 600); files.push({ name: `${stem}/mass_spectrum.svg`, data: svg });
     try { const png = await pngFrom(svg, 1000, 600); files.push({ name: `${stem}/mass_spectrum.png`, data: new Uint8Array(await png.arrayBuffer()) }); } catch {}
