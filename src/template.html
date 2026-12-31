@@ -465,7 +465,7 @@ tbody tr{cursor:pointer}
 </footer>
 
 <script>
-const APP_VERSION = 'v1.25.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
+const APP_VERSION = 'v1.26.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
 document.getElementById('appVer').textContent = `Version ${APP_VERSION} (${APP_DATE})`;
 </script>
 <script id="coreScript">
@@ -1469,7 +1469,7 @@ $('cnAdd').addEventListener('click', () => {
   if (!v) { setStatus('Give a SMILES, a formula or a mass for ' + n + '.', true); $('cnVal').focus(); return; }
   if (/[,;\t\n]/.test(n)) { setStatus('A name cannot contain a comma, semicolon or tab.', true); return; }
   const spec = (k === 'auto' || k === 'mass') ? v : `${k}:${v}`;
-  const probe = parseCustomNcaa(`${n}, ${spec}`);
+  const probe = parseCustomNcaa(`${n}, ${spec}`, false);
   if (probe.errs.length) { setStatus(probe.errs[0], true); return; }
   const ls = cnLines().filter(l => (l.split(/[,;\t]/)[0] || '').trim() !== n);
   ls.push(`${n}, ${spec}`); cnWrite(ls);

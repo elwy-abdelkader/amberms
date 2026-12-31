@@ -212,6 +212,9 @@ function createEngine(x, y, p) {
       }
     }
   }
+  // forward() and step() fall back to a single Gaussian when W is absent, which is wrong for the
+  // isotope-resolved kernel: refuse rather than compute silently with the wrong model.
+  if (iso && !W) throw new Error('Isotope-resolved deconvolution of this range is too large to hold its kernel in memory. Press "Fit range to sequence", raise the mass bin, or narrow the charge range.');
   const F = new Float64Array(M);
   for (let e = 0; e < M; e++) if (act[e]) F[e] = 1;
   const colHas = new Uint8Array(B);
@@ -551,9 +554,9 @@ function parseCustomMods(text) {
 }
 // A custom ncAA given as a formula or a SMILES carries everything a library entry does. A bare mass
 // is still accepted, and still gives a mass and nothing else: no isotope pattern, no degradations.
-function parseCustomNcaa(text) {
+function parseCustomNcaa(text, register = true) {
   const out = [], errs = [];
-  if (typeof CUSTOM_NCAA !== 'undefined') for (const k of Object.keys(CUSTOM_NCAA)) delete CUSTOM_NCAA[k];
+  if (register && typeof CUSTOM_NCAA !== 'undefined') for (const k of Object.keys(CUSTOM_NCAA)) delete CUSTOM_NCAA[k];
   for (const line of String(text || '').split(/\r?\n/)) {
     const t = line.trim(); if (!t || t.startsWith('#')) continue;
     const m = t.match(/^(.*?)[,;\t]+(.+?)\s*$/) || t.match(/^(.*?)\s+(\S+)\s*$/);
@@ -569,7 +572,7 @@ function parseCustomNcaa(text) {
       else { smiles = spec; const ff = smilesFormula(spec); f = fAdd(ff, F_H2O, -1); mw = fAvg(ff); }
     } catch (e) { errs.push(`"${name}": ${spec.slice(0, 40)} is not a mass, a formula or a SMILES.`); continue; }
     if (!(mw > 0)) { errs.push(`"${name}" came out with no usable mass.`); continue; }
-    if (typeof CUSTOM_NCAA !== 'undefined' && (f || smiles)) CUSTOM_NCAA[name + ' (custom)'] = { f, smiles };
+    if (register && typeof CUSTOM_NCAA !== 'undefined' && (f || smiles)) CUSTOM_NCAA[name + ' (custom)'] = { f, smiles };
     out.push({ n: name, d: mw, f, smiles, c: 'custom' });
   }
   return { list: out, errs };

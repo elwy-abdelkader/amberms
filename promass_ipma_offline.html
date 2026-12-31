@@ -475,7 +475,7 @@ tbody tr{cursor:pointer}
 </footer>
 
 <script>
-const APP_VERSION = 'v1.25.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
+const APP_VERSION = 'v1.26.0', APP_DATE = '2026-12-31', APP_CREDIT = 'Elwy Abdelkader, Research School of Chemistry, Australian National University';
 document.getElementById('appVer').textContent = `Version ${APP_VERSION} (${APP_DATE})`;
 </script>
 <script id="coreScript">
@@ -812,6 +812,9 @@ function createEngine(x, y, p) {
       }
     }
   }
+  // forward() and step() fall back to a single Gaussian when W is absent, which is wrong for the
+  // isotope-resolved kernel: refuse rather than compute silently with the wrong model.
+  if (iso && !W) throw new Error('Isotope-resolved deconvolution of this range is too large to hold its kernel in memory. Press "Fit range to sequence", raise the mass bin, or narrow the charge range.');
   const F = new Float64Array(M);
   for (let e = 0; e < M; e++) if (act[e]) F[e] = 1;
   const colHas = new Uint8Array(B);
@@ -1150,9 +1153,9 @@ function parseCustomMods(text) {
 }
 // A custom ncAA given as a formula or a SMILES carries everything a library entry does. A bare mass
 // is still accepted, and still gives a mass and nothing else: no isotope pattern, no degradations.
-function parseCustomNcaa(text) {
+function parseCustomNcaa(text, register = true) {
   const out = [], errs = [];
-  if (typeof CUSTOM_NCAA !== 'undefined') for (const k of Object.keys(CUSTOM_NCAA)) delete CUSTOM_NCAA[k];
+  if (register && typeof CUSTOM_NCAA !== 'undefined') for (const k of Object.keys(CUSTOM_NCAA)) delete CUSTOM_NCAA[k];
   for (const line of String(text || '').split(/\r?\n/)) {
     const t = line.trim(); if (!t || t.startsWith('#')) continue;
     const m = t.match(/^(.*?)[,;\t]+(.+?)\s*$/) || t.match(/^(.*?)\s+(\S+)\s*$/);
@@ -1168,7 +1171,7 @@ function parseCustomNcaa(text) {
       else { smiles = spec; const ff = smilesFormula(spec); f = fAdd(ff, F_H2O, -1); mw = fAvg(ff); }
     } catch (e) { errs.push(`"${name}": ${spec.slice(0, 40)} is not a mass, a formula or a SMILES.`); continue; }
     if (!(mw > 0)) { errs.push(`"${name}" came out with no usable mass.`); continue; }
-    if (typeof CUSTOM_NCAA !== 'undefined' && (f || smiles)) CUSTOM_NCAA[name + ' (custom)'] = { f, smiles };
+    if (register && typeof CUSTOM_NCAA !== 'undefined' && (f || smiles)) CUSTOM_NCAA[name + ' (custom)'] = { f, smiles };
     out.push({ n: name, d: mw, f, smiles, c: 'custom' });
   }
   return { list: out, errs };
@@ -2154,9 +2157,13 @@ function fitMono(q, raw, R, formula, analyzer, charges) {
       let yg = 0, gg = 0; for (let i = 0; i < g.length; i++) { yg += raw.y[i0 + i] * g[i]; gg += g[i] * g[i]; }
       return gg > 0 ? { ssr: yy - yg * yg / gg, cos: yg / Math.sqrt(yy * gg) } : { ssr: yy, cos: 0 };
     };
+    // d shifts the neutral mass, so the width to resolve is sig * z, not sig: at low charge and high
+    // resolving power a fixed 0.02 Da grid steps straight over the optimum. 0.02 Da is the upper bound,
+    // which is what every charge state above about z = 4 still gets.
+    const cstep = Math.min(0.02, Math.max(0.002, 0.5 * sig * z)), fstep = Math.max(0.0001, cstep / 20), fwin = 1.5 * cstep;
     let best = d0, bs = Infinity;
-    for (let d = d0 - 2.5; d <= d0 + 2.5; d += 0.02) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
-    const c0 = best; for (let d = c0 - 0.03; d <= c0 + 0.03; d += 0.001) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
+    for (let d = d0 - 2.5; d <= d0 + 2.5; d += cstep) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
+    const c0 = best; for (let d = c0 - fwin; d <= c0 + fwin; d += fstep) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
     const sc = score(best);
     per.push({ z, resolved: true, ok: sc.cos >= 0.7, cos: sc.cos, mono: m0 + best, mzMono: (m0 + best + z * PROTON) / z });
   }
@@ -2218,7 +2225,7 @@ function fitGaussians(x, y, init, opts = {}) {
 function calibrateLinear(mz, y, refs, tolPpm) {
   const pts = [];
   for (const r of refs) {
-    const tol = r * tolPpm * 1e-6; let lo = lbF(mz, r - tol), hi = lbF(mz, r + tol), k = -1;
+    const tol = r * tolPpm * 1e-6; let lo = lbArr(mz, r - tol), hi = lbArr(mz, r + tol), k = -1;
     for (let i = lo; i < hi; i++) if (k < 0 || y[i] > y[k]) k = i;
     if (k < 0 || !(y[k] > 0)) continue;
     let l = k, h = k; while (l > 0 && y[l - 1] >= y[k] / 2 && y[l - 1] <= y[l]) l--; while (h < mz.length - 1 && y[h + 1] >= y[k] / 2 && y[h + 1] <= y[h]) h++;
@@ -2519,7 +2526,7 @@ function gceStats(peaks, opts = {}) {
     if (!inRange.length) W.push({ k: 'range', t: `The terminated species (${tSp.map(s => Math.round(s.mass).toLocaleString()).join(', ')} Da) falls outside the deconvolution range ${Math.round(lo).toLocaleString()}–${Math.round(hi).toLocaleString()} Da, so no suppression efficiency can be measured from this run. Widen the mass range to cover it and deconvolve again.` });
     const mzLo = opts.mzLo, mzHi = opts.mzHi, zMin = opts.zMin, zMax = opts.zMax;
     if (inRange.length && mzLo > 0 && zMax >= zMin) {
-      const bad = inRange.filter(s => { for (let z = zMin; z <= zMax; z++) { const mz = (s.mass + z * 1.00728) / z; if (mz >= mzLo && mz <= mzHi) return false; } return true; });
+      const bad = inRange.filter(s => { for (let z = zMin; z <= zMax; z++) { const mz = (s.mass + z * PROTON) / z; if (mz >= mzLo && mz <= mzHi) return false; } return true; });
       if (bad.length) W.push({ k: 'z', t: `No charge state of the terminated species (${bad.map(s => Math.round(s.mass).toLocaleString()).join(', ')} Da) falls in the acquired m/z range ${Math.round(mzLo)}–${Math.round(mzHi)} at charges ${zMin}–${zMax}, so it cannot appear in the spectrum. Widen the charge range, or re-acquire over a lower m/z range.` });
     }
   } else if (sites.length) {
@@ -2542,7 +2549,7 @@ function siteSolver(peaks, opts = {}) {
   const main = (opts.species || []).find(s => s.main) || (opts.species || [])[0];
   const ncaa = (opts.ncaa || []).filter(n => n && n.mw > 0);
   if (!main || !ncaa.length || !Number.isFinite(main.mass)) return null;
-  const H2O = 18.015, tol = Math.max(0.05, +opts.tol || 1);
+  const H2O = fAvg(F_H2O), tol = Math.max(0.05, +opts.tol || 1);
   // Candidates are only what could chemically be there. The supplied ncAA is the one non-canonical
   // residue in the medium, so the whole ncAA list is not a candidate set: a ribosome cannot install
   // an amino acid the cell was never given. What can account for the mass is a canonical residue
@@ -3632,7 +3639,7 @@ $('cnAdd').addEventListener('click', () => {
   if (!v) { setStatus('Give a SMILES, a formula or a mass for ' + n + '.', true); $('cnVal').focus(); return; }
   if (/[,;\t\n]/.test(n)) { setStatus('A name cannot contain a comma, semicolon or tab.', true); return; }
   const spec = (k === 'auto' || k === 'mass') ? v : `${k}:${v}`;
-  const probe = parseCustomNcaa(`${n}, ${spec}`);
+  const probe = parseCustomNcaa(`${n}, ${spec}`, false);
   if (probe.errs.length) { setStatus(probe.errs[0], true); return; }
   const ls = cnLines().filter(l => (l.split(/[,;\t]/)[0] || '').trim() !== n);
   ls.push(`${n}, ${spec}`); cnWrite(ls);

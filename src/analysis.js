@@ -62,9 +62,13 @@ function fitMono(q, raw, R, formula, analyzer, charges) {
       let yg = 0, gg = 0; for (let i = 0; i < g.length; i++) { yg += raw.y[i0 + i] * g[i]; gg += g[i] * g[i]; }
       return gg > 0 ? { ssr: yy - yg * yg / gg, cos: yg / Math.sqrt(yy * gg) } : { ssr: yy, cos: 0 };
     };
+    // d shifts the neutral mass, so the width to resolve is sig * z, not sig: at low charge and high
+    // resolving power a fixed 0.02 Da grid steps straight over the optimum. 0.02 Da is the upper bound,
+    // which is what every charge state above about z = 4 still gets.
+    const cstep = Math.min(0.02, Math.max(0.002, 0.5 * sig * z)), fstep = Math.max(0.0001, cstep / 20), fwin = 1.5 * cstep;
     let best = d0, bs = Infinity;
-    for (let d = d0 - 2.5; d <= d0 + 2.5; d += 0.02) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
-    const c0 = best; for (let d = c0 - 0.03; d <= c0 + 0.03; d += 0.001) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
+    for (let d = d0 - 2.5; d <= d0 + 2.5; d += cstep) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
+    const c0 = best; for (let d = c0 - fwin; d <= c0 + fwin; d += fstep) { const s = score(d).ssr; if (s < bs) { bs = s; best = d; } }
     const sc = score(best);
     per.push({ z, resolved: true, ok: sc.cos >= 0.7, cos: sc.cos, mono: m0 + best, mzMono: (m0 + best + z * PROTON) / z });
   }
@@ -126,7 +130,7 @@ function fitGaussians(x, y, init, opts = {}) {
 function calibrateLinear(mz, y, refs, tolPpm) {
   const pts = [];
   for (const r of refs) {
-    const tol = r * tolPpm * 1e-6; let lo = lbF(mz, r - tol), hi = lbF(mz, r + tol), k = -1;
+    const tol = r * tolPpm * 1e-6; let lo = lbArr(mz, r - tol), hi = lbArr(mz, r + tol), k = -1;
     for (let i = lo; i < hi; i++) if (k < 0 || y[i] > y[k]) k = i;
     if (k < 0 || !(y[k] > 0)) continue;
     let l = k, h = k; while (l > 0 && y[l - 1] >= y[k] / 2 && y[l - 1] <= y[l]) l--; while (h < mz.length - 1 && y[h + 1] >= y[k] / 2 && y[h + 1] <= y[h]) h++;
@@ -427,7 +431,7 @@ function gceStats(peaks, opts = {}) {
     if (!inRange.length) W.push({ k: 'range', t: `The terminated species (${tSp.map(s => Math.round(s.mass).toLocaleString()).join(', ')} Da) falls outside the deconvolution range ${Math.round(lo).toLocaleString()}–${Math.round(hi).toLocaleString()} Da, so no suppression efficiency can be measured from this run. Widen the mass range to cover it and deconvolve again.` });
     const mzLo = opts.mzLo, mzHi = opts.mzHi, zMin = opts.zMin, zMax = opts.zMax;
     if (inRange.length && mzLo > 0 && zMax >= zMin) {
-      const bad = inRange.filter(s => { for (let z = zMin; z <= zMax; z++) { const mz = (s.mass + z * 1.00728) / z; if (mz >= mzLo && mz <= mzHi) return false; } return true; });
+      const bad = inRange.filter(s => { for (let z = zMin; z <= zMax; z++) { const mz = (s.mass + z * PROTON) / z; if (mz >= mzLo && mz <= mzHi) return false; } return true; });
       if (bad.length) W.push({ k: 'z', t: `No charge state of the terminated species (${bad.map(s => Math.round(s.mass).toLocaleString()).join(', ')} Da) falls in the acquired m/z range ${Math.round(mzLo)}–${Math.round(mzHi)} at charges ${zMin}–${zMax}, so it cannot appear in the spectrum. Widen the charge range, or re-acquire over a lower m/z range.` });
     }
   } else if (sites.length) {
@@ -450,7 +454,7 @@ function siteSolver(peaks, opts = {}) {
   const main = (opts.species || []).find(s => s.main) || (opts.species || [])[0];
   const ncaa = (opts.ncaa || []).filter(n => n && n.mw > 0);
   if (!main || !ncaa.length || !Number.isFinite(main.mass)) return null;
-  const H2O = 18.015, tol = Math.max(0.05, +opts.tol || 1);
+  const H2O = fAvg(F_H2O), tol = Math.max(0.05, +opts.tol || 1);
   // Candidates are only what could chemically be there. The supplied ncAA is the one non-canonical
   // residue in the medium, so the whole ncAA list is not a candidate set: a ribosome cannot install
   // an amino acid the cell was never given. What can account for the mass is a canonical residue
